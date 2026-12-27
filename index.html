@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MATCH POINT</title>
+<meta name="description" content="A game of tennis on a blue court in a garden, late in the afternoon. Painted in code, played in the browser.">
+<meta name="theme-color" content="#1c2911">
+<meta property="og:title" content="MATCH POINT">
+<meta property="og:description" content="A game of tennis on a blue court in a garden, late in the afternoon. Painted in code, played in the browser.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://saulofilho.github.io/MATCH-POINT/media/card.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<h1 class="sr">MATCH POINT</h1>
+<canvas id="view" role="img" aria-label="A blue tennis court in a flower garden, seen from above, with two players and a crowd"></canvas>
+<div id="bar" aria-hidden="true"></div>
+<button id="pause">Pause</button>
+<div id="pads"><button data-shot="lob">Lob</button><button data-shot="slice">Slice</button><button data-shot="drive">Drive</button></div>
+<main id="sheet" hidden></main>
+<div id="live" class="sr" aria-live="polite"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
