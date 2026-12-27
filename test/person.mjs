@@ -1,5 +1,6 @@
-// node test/person.mjs: stand-ins for a person at the keyboard, against each level.
+// node test/person.mjs [court]: stand-ins for a person at the keyboard, against each level.
 import { Match } from '../src/engine.js';
+import { COURTS } from '../src/courts.js';
 import { seeded } from './play.mjs';
 const kinds = {
   lazy:   { help: true, delay: 9, aim: 0, late: 0.5 },     // only presses the button
@@ -10,7 +11,7 @@ for (const [name, k] of Object.entries(kinds)) for (const lv of ['club', 'pro', 
   if (k.help && lv !== 'club') continue;
   let win = 0, pts = 0, all = 0, rally = 0; const N = 12;
   for (let g = 1; g <= N; g++) {
-    const rng = seeded(g), m = new Match({ brains: ['human', lv], rng, help: !!k.help, first: g % 2 }), p = m.p[0];
+    const rng = seeded(g), m = new Match({ brains: ['human', lv], rng, help: !!k.help, surface: COURTS[process.argv[2]] || null, first: g % 2 }), p = m.p[0];
     let inc = 0, aim = 0;
     for (let n = 0; n < 120 * 1500 && m.winner === null; n++) {
       p.input.mx = p.input.my = 0;

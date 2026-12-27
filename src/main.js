@@ -1,20 +1,23 @@
 import { Match, DT, LEVELS, netHeight } from './engine.js';
 import { sx, sy, shx, shy, unproject } from './project.js';
 import { paint, crowd, people, WORLD } from './garden.js';
+import { COURTS } from './courts.js';
 import { draw as figure, KIT } from './figure.js';
 import * as sound from './sound.js';
 import * as input from './input.js';
 
 const $ = s => document.querySelector(s), view = $('#view'), c = view.getContext('2d', { alpha: false });
 const store = { get: () => { try { return JSON.parse(localStorage.getItem('match-point')) || {}; } catch { return {}; } }, set: v => { try { localStorage.setItem('match-point', JSON.stringify(v)); } catch { /* private window */ } } };
-const opt = { players: 1, level: 'club', length: 'short', mute: false, ...store.get() };
+const opt = { players: 1, level: 'club', court: 'garden', length: 'short', mute: false, ...store.get() };
+if (!COURTS[opt.court]) opt.court = 'garden';
+const court = () => COURTS[opt.court];
 const LENGTH = { short: ['First to 3 games', 3, 1], set: ['One set', 6, 1], full: ['Best of three sets', 6, 2] };
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let scene, folk, sprites, cam = { x: 0, y: 0, w: 1600, h: 900, s: 1, follow: false };
 let mode = 'title', match = demo(), call = null, cheer = 0, marks = [], trail = [], acc = 0, then = 0, clock = 0;
 
-function demo() { return new Match({ brains: ['pro', 'pro'], games: 6 }); }
+function demo() { return new Match({ brains: ['pro', 'pro'], games: 6, surface: court() }); }
 
 function resize() {
   const W = innerWidth, H = innerHeight, a = W / H, dpr = Math.min(2, devicePixelRatio || 1);
@@ -25,7 +28,11 @@ function resize() {
   view.width = W * dpr; view.height = H * dpr;
   document.body.classList.toggle('narrow', cam.follow);
   const s = Math.min(2.4, Math.max(1, Math.ceil(cam.s * 4) / 4));
-  if (!scene || scene.k !== s) { scene = paint(s); scene.k = s; sprites = people(s); }
+  if (!scene || scene.k !== s || scene.court !== opt.court) {
+    scene = paint(s, court()); scene.k = s; scene.court = opt.court; sprites = people(s, court());
+    document.documentElement.style.setProperty('--court', court().ui);
+    document.documentElement.style.setProperty('--ground', court().ground[0]);
+  }
 }
 const toWorld = (px, py) => unproject(cam.x + px / innerWidth * cam.w, cam.y + py / innerHeight * cam.h);
 
@@ -33,7 +40,7 @@ const toWorld = (px, py) => unproject(cam.x + px / innerWidth * cam.w, cam.y + p
 function lawn(text, x, y, size, { align = 'left', alpha = 0.93, weight = 700 } = {}) {
   c.save(); c.transform(0.265, -0.134, 0.425 * 0.9, 0.185 * 0.9, sx(x, y), sy(x, y));
   c.font = `${weight} ${size * 100}px Barlow, sans-serif`; c.textAlign = align; c.textBaseline = 'alphabetic';
-  c.globalAlpha = alpha; c.fillStyle = '#dcd7dc'; c.fillText(text, 0, 0); c.restore();
+  c.globalAlpha = alpha; c.fillStyle = court().text; c.fillText(text, 0, 0); c.restore();
 }
 const names = () => opt.players === 2 ? ['White', 'Black'] : ['You', LEVELS[opt.level].name];
 
@@ -105,7 +112,7 @@ function render() {
   c.drawImage(scene, (cam.x - WORLD.x0) * k, (cam.y - WORLD.y0) * k, cam.w * k, cam.h * k, 0, 0, view.width, view.height);
   c.setTransform(cam.s, 0, 0, cam.s, -cam.x * cam.s, -cam.y * cam.s);
   score();
-  for (const m of marks) { c.fillStyle = `rgba(4,10,48,${0.5 * m.t / 6})`; c.beginPath(); c.ellipse(sx(m.x, m.y), sy(m.x, m.y), 6, 3, -0.4, 0, 7); c.fill(); }
+  for (const m of marks) { c.fillStyle = `rgba(${court().mark},${0.5 * m.t / 6})`; c.beginPath(); c.ellipse(sx(m.x, m.y), sy(m.x, m.y), 6, 3, -0.4, 0, 7); c.fill(); }
   ring();
   for (const p of match.p) figure(c, p, match, KIT[p.i], true);
   ballShadow();
@@ -121,6 +128,7 @@ function render() {
     const turn = Math.max(-1, Math.min(1, (bx - f.x) / 320)) * 2.4;
     c.drawImage(sprites.body[f.shirt], f.x - 13 * f.w, f.y - up, 26 * f.w, 30);
     c.drawImage(sprites.head[f.head], f.x - 8 + turn, f.y - 11 - up * 1.15, 16, 18);
+    if (court().dark && f.ph > 0.86) { c.fillStyle = `rgba(255,214,120,${0.75 + 0.25 * Math.sin(clock * 2 + f.x)})`; c.beginPath(); c.arc(f.x + 9, f.y + 3 - up * 1.4, 2.2, 0, 7); c.fill(); }
   }
 }
 
@@ -169,6 +177,8 @@ const pages = {
     <button class="go" data-do="play">Play</button>
     ${row('players', { 1: 'One player', 2: 'Two players' })}
     ${opt.players === 2 ? '' : row('level', Object.fromEntries(Object.entries(LEVELS).map(([k, v]) => [k, v.name])))}
+    ${row('court', Object.fromEntries(Object.entries(COURTS).map(([k, v]) => [k, v.name])))}
+    <p class="note">${court().note}</p>
     ${row('length', Object.fromEntries(Object.entries(LENGTH).map(([k, v]) => [k, v[0]])))}
     <p>${help()}</p>
     <button data-do="mute">Sound ${opt.mute ? 'off' : 'on'}</button>`,
@@ -189,7 +199,7 @@ function help() {
 function show(name) { mode = name === 'end' ? 'end' : name; const s = $('#sheet'); s.className = name; s.innerHTML = pages[name] ? pages[name]() : ''; s.hidden = !pages[name]; document.body.dataset.mode = name; if (pages[name]) s.querySelector('.go').focus({ preventScroll: true }); }
 function start() {
   const L = LENGTH[opt.length], two = opt.players === 2;
-  match = new Match({ brains: ['human', two ? 'human' : opt.level], games: L[1], sets: L[2], help: !two && opt.level === 'club' });
+  match = new Match({ brains: ['human', two ? 'human' : opt.level], games: L[1], sets: L[2], help: !two && opt.level === 'club', surface: court() });
   call = null; marks = []; trail = []; cheer = 0; input.clear(); show('play'); bar(); $('#sheet').blur();
 }
 function finish(m) { if (m === match && mode === 'play') show('end'); }
@@ -203,7 +213,7 @@ function act(d) {
 $('#sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; sound.wake();
   if (b.dataset.do) return act(b.dataset.do);
-  const k = b.dataset.set, v = b.dataset.val; opt[k] = k === 'players' ? +v : v; store.set(opt); show(mode);
+  const k = b.dataset.set, v = b.dataset.val; opt[k] = k === 'players' ? +v : v; store.set(opt); if (k === 'court') { match = demo(); resize(); } show(mode);
   $(`[data-set="${k}"][data-val="${v}"]`).focus({ preventScroll: true });
 });
 $('#pause').addEventListener('click', pause);
@@ -225,5 +235,5 @@ await Promise.all(['700', '500'].map(w => document.fonts.load(`${w} 20px Barlow`
 folk = crowd(); resize(); show('title'); document.body.classList.add('ready');
 for (let i = 0; i < 700; i++) { match.step(); match.events.length = 0; }
 // For tests and pictures: window.mp.run(seconds) jumps ahead.
-window.mp = { get match() { return match; }, opt, act, cam, render, tap: input.tap, run: s => { for (let i = 0; i < s * 120; i++) { if (mode === 'play') input.read(match, opt.players === 2); match.step(); events(); marks = marks.filter(m => (m.t -= DT) > 0); if (call && (call.t -= DT) <= 0) call = null; } render(); } };
+window.mp = { get match() { return match; }, opt, act, cam, render, dress: k => { opt.court = k; match = demo(); resize(); show('title'); }, tap: input.tap, run: s => { for (let i = 0; i < s * 120; i++) { if (mode === 'play') input.read(match, opt.players === 2); match.step(); events(); marks = marks.filter(m => (m.t -= DT) > 0); if (call && (call.t -= DT) <= 0) call = null; } render(); } };
 requestAnimationFrame(tick);

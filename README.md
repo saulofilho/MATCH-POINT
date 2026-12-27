@@ -20,6 +20,23 @@ image files in the game.
 The ball is on a real curve all the time. A shot hit on the run, or at full stretch,
 strays more. The net is lower in the middle.
 
+## The courts
+
+| | |
+| --- | --- |
+| ![Clay: an orange court with a purple field](media/clay.jpg) | ![Lawn: a green court mown in bands, with white daisies](media/lawn.jpg) |
+| ![Coast: a pink court on the sand, with palms and the sea](media/coast.jpg) | ![Night: a violet court under the lights](media/night.jpg) |
+
+| Court | The bounce |
+| --- | --- |
+| **Garden** | Hard court. Even |
+| **Clay** | Slow and high, so points last |
+| **Lawn** | Fast and low |
+| **Coast** | A little slow, a little low |
+| **Night** | Hard court, a little quicker |
+
+The computer players read the bounce of each court too.
+
 ## Keys
 
 | Key | What it does |
@@ -62,14 +79,15 @@ Then open http://localhost:9623.
 | --- | --- |
 | `src/engine.js` | Ball, players and rules, with no drawing |
 | `src/project.js` | The camera and the sun |
-| `src/garden.js` | Grass, court, bushes, flowers, crowd |
+| `src/courts.js` | The five courts: colours and bounce |
+| `src/garden.js` | Grass, court, bushes, flowers, sea, palms, crowd |
 | `src/figure.js` | The players: a small skeleton, drawn once for the body and once for its shadow |
 | `src/sound.js` | All the sound, made with Web Audio |
 | `src/input.js` | Keyboard, mouse, touch, gamepad |
 
 `npm test` checks the flight, the scoring and whole matches. `node test/averages.mjs`
 shows how points end between the computer players, and `node test/person.mjs` plays each
-level with stand-ins for a person.
+level with stand-ins for a person; add a court, such as `clay`, to try its bounce.
 
 The typeface is [Barlow](https://github.com/jpt/barlow), under the
 [SIL Open Font License](fonts/Barlow-OFL.txt).

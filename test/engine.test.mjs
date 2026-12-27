@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match, launch, stepBall, netHeight, COURT } from '../src/engine.js';
+import { COURTS } from '../src/courts.js';
 import { play, seeded } from './play.mjs';
 
 test('a launched ball clears the net and lands where it was sent', () => {
@@ -37,4 +38,11 @@ test('matches end, rallies are tennis, and better players win', () => {
 test('nobody moves out of the ground or over the net', () => {
   const m = new Match({ brains: ['pro', 'pro'], rng: seeded(5) });
   for (let i = 0; i < 60000; i++) { m.step(); m.events.length = 0; assert.ok(m.p[0].y <= -1.1 && m.p[1].y >= 1.1 && Math.abs(m.ball.x) < 40 && Number.isFinite(m.ball.z)); }
+});
+
+test('clay is slow and high, a lawn is fast and low', () => {
+  const after = c => { const b = { x: 0, y: 5, z: 1, vx: 0, vy: 20, vz: -5, g: 12, kind: 'drive', bounces: 0, surface: COURTS[c] }; while (stepBall(b, 1 / 1200) !== 'bounce'); return b; };
+  const [clay, hard, lawn] = ['clay', 'garden', 'lawn'].map(after);
+  assert.ok(clay.vy < hard.vy && hard.vy < lawn.vy);
+  assert.ok(clay.vz > hard.vz && hard.vz > lawn.vz);
 });

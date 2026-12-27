@@ -34,8 +34,9 @@ export function stepBall(b, dt) {
     b.z = R;
     if (b.vz > -0.7) { b.vz = 0; const f = Math.exp(-1.4 * dt); b.vx *= f; b.vy *= f; }
     else {
-      const [e, f] = b.bounces ? [0.68, 0.8] : BOUNCE[b.kind];
-      b.vz *= -e; b.vx *= f; b.vy *= f; b.g = G; b.bounces++; ev = 'bounce';
+      const [e, f] = b.bounces ? [0.68, 0.8] : BOUNCE[b.kind], s = b.surface;
+      const k = s ? Math.min(0.94, f * s.pace) : f;
+      b.vz *= -e * (s ? s.hop : 1); b.vx *= k; b.vy *= k; b.g = G; b.bounces++; ev = 'bounce';
     }
   }
   return ev;
@@ -70,8 +71,8 @@ class Player {
 }
 
 export class Match {
-  constructor({ brains = ['human', 'pro'], games = 3, sets = 1, rng = Math.random, first = 0, help = false } = {}) {
-    this.rng = rng; this.gamesTo = games; this.setsTo = sets;
+  constructor({ brains = ['human', 'pro'], games = 3, sets = 1, rng = Math.random, first = 0, help = false, surface = null } = {}) {
+    this.surface = surface; this.rng = rng; this.gamesTo = games; this.setsTo = sets;
     this.p = brains.map((b, i) => new Player(i, b));
     if (help) this.p.forEach(p => p.helper = p.human);
     this.points = [0, 0]; this.games = [0, 0]; this.sets = [0, 0]; this.history = [];
@@ -91,7 +92,7 @@ export class Match {
     s.goal = [s.right * this.side * 1.0, -s.fwd * 12.15];
     r.goal = [-s.right * this.side * 3.5, -r.fwd * 12.7];
     for (const p of this.p) { p.armed = null; p.contact = null; p.spot = null; p.input.press = null; }
-    this.ball = { x: s.x, y: s.y, z: 1, vx: 0, vy: 0, vz: 0, g: G, kind: 'serve', bounces: 0, hitter: this.server, held: true };
+    this.ball = { x: s.x, y: s.y, z: 1, vx: 0, vy: 0, vz: 0, g: G, kind: 'serve', bounces: 0, hitter: this.server, held: true, surface: this.surface };
   }
 
   // Score as it is said: '40', 'Ad'.

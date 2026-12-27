@@ -11,9 +11,8 @@ const css = c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
 const pick = a => a[rnd() * a.length | 0];
 const wave = (x, y) => Math.sin(x * 0.031 + y * 0.017) * 0.5 + Math.sin(x * 0.013 - y * 0.041 + 2) * 0.5;
 
-const GREEN = { deep: [[5, 13, 9], [34, 62, 32]], olive: [[8, 14, 6], [58, 78, 34]], teal: [[4, 16, 15], [30, 74, 58]] };
-const PINK = [[240, 196, 214], [250, 236, 232], [214, 120, 168]], WHITE = [[246, 236, 226], [238, 206, 210], [252, 246, 236]];
-const BLUE = [[72, 92, 206], [104, 124, 226], [150, 96, 190]], RED = [[206, 16, 22], [226, 30, 28], [176, 8, 18]], ROSE = [[206, 70, 140], [226, 104, 164], [240, 160, 196]];
+let GREEN, PINK, WHITE, BLUE, RED, ROSE, T;
+const wear = court => { T = court; GREEN = T.green; PINK = T.pink; WHITE = T.white; BLUE = T.blue; ROSE = T.rose; RED = T.field; };
 
 function flower(c, x, y, r, col, lit) {
   c.fillStyle = css(mix([10, 8, 12], col, 0.35 + lit * 0.3));
@@ -64,19 +63,20 @@ export const crowdTop = x => 474 - 24 * Math.tanh((x + 60) / 240) + 8 * Math.sin
 function grass(c, scale) {
   const n = 420, t = document.createElement('canvas'); t.width = t.height = n * scale;
   const g = t.getContext('2d'); g.scale(scale, scale);
-  g.fillStyle = '#1c2911'; g.fillRect(0, 0, n, n);
-  const tones = ['#0f180a', '#142009', '#26361a', '#2d3f1c', '#354a20', '#223014'];
+  g.fillStyle = T.ground[0]; g.fillRect(0, 0, n, n);
+  const tones = T.ground.slice(1);
   g.lineWidth = 0.9;
   for (let i = 0; i < 46000; i++) {
     const x = rnd() * n, y = rnd() * n, l = 1.5 + rnd() * 2.5;
+    if (T.speck) { g.fillStyle = tones[i % 6]; g.fillRect(x, y, 1.2, 1); continue; }
     g.strokeStyle = tones[i % 6]; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 2, y - l); g.stroke();
   }
   c.fillStyle = c.createPattern(t, 'repeat');
 }
 function patternFill(c, scale, fn) { c.save(); fn(); const s = 1 / scale; c.clip(); c.scale(s, s); c.fillRect(WORLD.x0 * scale, WORLD.y0 * scale, 2160 * scale, 1680 * scale); c.restore(); }
 
-export function paint(scale) {
-  seed = 7;
+export function paint(scale, court) {
+  seed = 7; wear(court);
   const cv = document.createElement('canvas');
   cv.width = (WORLD.x1 - WORLD.x0) * scale; cv.height = (WORLD.y1 - WORLD.y0) * scale;
   const c = cv.getContext('2d');
@@ -87,10 +87,12 @@ export function paint(scale) {
 
   // Court.
   const [W, L] = [5.95, 14.3];
-  quad(-W, -L, W, L); c.fillStyle = '#122e98'; c.fill();
+  quad(-W, -L, W, L); c.fillStyle = T.court; c.fill();
   c.save(); c.clip();
+  // A lawn is mown in bands.
+  if (T.stripe) { c.fillStyle = T.stripe; for (let y = -L; y < L; y += 2.86) { c.beginPath(); for (const [px, py] of [[-W, y], [W, y], [W, y + 1.43], [-W, y + 1.43]]) c.lineTo(sx(px, py), sy(px, py)); c.fill(); } }
   for (let i = 0; i < 52000; i++) {
-    c.fillStyle = rnd() < 0.5 ? 'rgba(6,18,92,.20)' : 'rgba(48,84,206,.17)';
+    c.fillStyle = T.grain[rnd() < 0.5 ? 0 : 1];
     c.fillRect(-640 + rnd() * 1280, -310 + rnd() * 620, 1.3, 1.3);
   }
   c.restore();
@@ -107,18 +109,23 @@ export function paint(scale) {
 
   // Behind the far end: pink beds and dark bushes.
   const far = x => -241 + (x - 477) * 0.435;               // the ground 18 m up the court
+  if (T.sea) sea(c, far); else {
   c.fillStyle = INK; c.beginPath(); c.moveTo(150, WORLD.y0);
   for (let x = 250; x <= 1100; x += 20) c.lineTo(x, far(x) - 4 + 8 * Math.sin(x * 0.05)); c.lineTo(1100, WORLD.y0); c.fill();
   const beds = [];
   for (let x = 250; x < 1120; x += 46) for (let k = 0; k < 9; k++) beds.push({ x: x + rnd() * 20 + k * 26, top: far(x) - 52 - k * 40 + rnd() * 10, w: 84 + rnd() * 24, h: 62 + rnd() * 12, g: k % 3 ? 'olive' : 'teal', f: k > 4 && k % 2 ? null : ROSE, dens: 0.95, size: 3.5, shadow: k === 0 ? 0 : 1 });
   beds.sort((a, b) => a.top + a.h - b.top - b.h).forEach(b => bush(c, b));
+  }
 
   // Upper left: trees with a long shadow over the grass.
+  if (T.palms) { for (const p of [[-470, -262, 150], [-900, -230, 220], [-610, -196, 180], [-960, -110, 230], [-752, -92, 200]]) palm(c, ...p); }
+  else {
   c.fillStyle = INK;
   for (const [x, y, r] of [[-960, -150, 70], [-860, -196, 74], [-770, -236, 70], [-690, -286, 74], [-610, -330, 74], [-540, -372, 80], [-440, -430, 90]]) blob(c, x, y, r, r * 0.55);
   c.beginPath(); c.moveTo(-1080, -660); c.lineTo(-1080, -150); c.lineTo(-960, -150); c.lineTo(-440, -430); c.lineTo(-360, -660); c.fill();
   [[-600, -560, 200, 190, 'olive'], [-1010, -480, 230, 220, 'deep'], [-800, -540, 230, 220, 'olive'], [-430, -640, 210, 170, 'deep'], [-690, -430, 170, 120, 'teal', PINK], [-890, -370, 190, 150, 'olive'], [-560, -460, 140, 90, 'olive', ROSE], [-1020, -300, 170, 130, 'teal', PINK], [-790, -330, 130, 90, 'deep', ROSE], [-930, -250, 110, 70, 'olive', PINK]]
     .forEach(([x, top, w, h, g, f]) => bush(c, { x, top, w, h, g, f }));
+  }
 
   // The near garden.
   const front = x => x < -128 ? 236 + (x + 450) * 0.435 : 139 - (x - 319) * 0.506;   // may not rise over this line
@@ -150,8 +157,10 @@ export function paint(scale) {
     c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a) * 12, y - 14, x + Math.cos(a) * 34, y + Math.sin(a) * 34); c.stroke();
   }
 
-  // The red field.
-  c.fillStyle = '#1c0608'; c.beginPath(); c.moveTo(-1080, 1020);
+  if (T.palms) for (const p of [[330, 372, 150], [560, 330, 210], [760, 300, 250], [960, 260, 250], [-900, 372, 150], [-610, 392, 120]]) palm(c, ...p);
+
+  // The flower field.
+  c.fillStyle = T.soil; c.beginPath(); c.moveTo(-1080, 1020);
   for (let x = -1080; x <= 1100; x += 12) c.lineTo(x, fieldTop(x)); c.lineTo(1100, 1020); c.fill();
   const F = [];
   for (let y = 370; y < 1020; y += 6.2) for (let x = -1080; x < 1080; x += 8.4) {
@@ -163,6 +172,7 @@ export function paint(scale) {
   for (const [x, y] of F) {
     if (rnd() < 0.42) leaf(c, x + 4, y + 2, 5, pick([[20, 44, 18], [38, 70, 28], [12, 26, 12]]));
     flower(c, x, y, 4 + rnd() * 1.3, pick(RED), 0.55 + rnd() * 0.45);
+    if (T.eye) { c.fillStyle = '#e2b21e'; c.beginPath(); c.arc(x, y, 1.5, 0, 7); c.fill(); }
   }
   // The long shadow across it.
   c.fillStyle = INK; c.beginPath(); c.moveTo(-1080, 418);
@@ -170,11 +180,53 @@ export function paint(scale) {
   c.quadraticCurveTo(-96, 428, -110, 446);
   for (let x = -130; x >= -1080; x -= 14) c.lineTo(x, 462 + (x < -500 ? 10 : 0) * Math.min(1, (-x - 500) / 200) + 5 * Math.sin(x * 0.043) + 3 * Math.sin(x * 0.12));
   c.fill();
+  if (T.dark) {                                  // the lamps light the court and little else
+    c.save(); c.globalCompositeOperation = 'multiply'; c.scale(1, 0.56);
+    const g = c.createRadialGradient(0, 0, 420, 0, 0, 1120);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, '#8f95c4'); g.addColorStop(1, '#2c3162');
+    c.fillStyle = g; c.fillRect(-1100, -1300, 2200, 3300); c.restore();
+  }
   return cv;
 }
 
+// The sea behind the far end, with its foam along the sand.
+function sea(c, far) {
+  const edge = (x, d) => far(x) - 26 - d + 9 * Math.sin(x * 0.021 + d) + 5 * Math.sin(x * 0.057 + d * 0.3);
+  const fill = (d, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(-200, WORLD.y0); for (let x = -200; x <= 1100; x += 12) c.lineTo(x, edge(x, d)); c.lineTo(1100, WORLD.y0); c.fill(); };
+  fill(-9, '#b8965f'); fill(0, '#f7f3ea'); fill(9, '#58c9c0'); fill(40, '#1fa6b0'); fill(92, '#0f7fa0'); fill(170, '#0a5c8a');
+  c.lineCap = 'round';
+  for (let i = 0; i < 1500; i++) {
+    const x = -200 + rnd() * 1300, d = 16 + rnd() * rnd() * 420, y = edge(x, d), l = 5 + rnd() * 18;
+    c.strokeStyle = rnd() < 0.45 ? 'rgba(255,255,250,.62)' : 'rgba(4,50,92,.4)'; c.lineWidth = 0.8 + rnd() * 1.3;
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + l, y + l * 0.435); c.stroke();
+  }
+}
+
+// A palm with its foot at (x, y); its shadow falls to the right like all the others.
+function palm(c, x, y, h) {
+  const lean = (rnd() - 0.4) * h * 0.22, n = 11, turn = rnd();
+  const crown = (px, py, squash, shade) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i + turn) / n * 6.283, len = h * (0.36 + 0.06 * Math.sin(i * 2.4)), ex = Math.cos(a) * len, ey = (Math.sin(a) * 0.55 + 0.34) * len * squash;
+      const mx = ex * 0.55, my = ey * 0.4 - len * 0.26 * squash, light = Math.max(0.1, 0.62 - 0.4 * Math.cos(a) - 0.2 * Math.sin(a));
+      for (let t = 0.08; t <= 1; t += 0.035) {
+        const u = 1 - t, qx = px + 2 * u * t * mx + t * t * ex, qy = py + 2 * u * t * my + t * t * ey;
+        const dx = 2 * u * mx + 2 * t * (ex - mx), dy = 2 * u * my + 2 * t * (ey - my), dl = Math.hypot(dx, dy) || 1, w = len * 0.2 * Math.sin(Math.min(1, t * 1.15 + 0.12) * 2.9);
+        for (const s of [-1, 1]) {
+          c.strokeStyle = shade || css(mix(GREEN.deep[0], s < 0 ? [96, 164, 66] : GREEN.deep[1], light * (0.7 + rnd() * 0.4))); c.lineWidth = h * 0.011;
+          c.beginPath(); c.moveTo(qx, qy); c.lineTo(qx + (dx / dl * 0.6 - dy / dl * s * 0.8) * w, qy + (dy / dl * 0.6 + dx / dl * s * 0.8) * w * squash + w * 0.25 * squash); c.stroke();
+        }
+      }
+    }
+  };
+  const trunk = (tx, ty, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + (tx - x) * 0.25, y + (ty - y) * 0.55, tx, ty); c.stroke(); };
+  c.lineCap = 'round';
+  trunk(x + h * 0.68, y - h * 0.08, h * 0.05, INK); crown(x + h * 0.68, y - h * 0.08, 0.42, INK);
+  trunk(x + lean, y - h, h * 0.055, '#4a321c'); c.save(); c.translate(-h * 0.009, 0); trunk(x + lean, y - h, h * 0.028, '#a67c4c'); c.restore();
+  crown(x + lean, y - h, 1);
+}
+
 // The crowd, seen from behind. Each person is a body and a head that follows the ball.
-const SHIRT = ['#e9e6e6', '#f1eeee', '#c91318', '#d61d1e', '#2446b8', '#6f8ae0', '#e9e6e6', '#c91318', '#1b3a9c'];
 const HEAD = ['#0b0a0c', '#0b0a0c', '#15100e', '#0b0a0c', '#d9cf3c', '#c9bf34', '#8f1712', '#6d6a26', '#3a2416'];
 export function crowd() {
   seed = 99;
@@ -182,14 +234,14 @@ export function crowd() {
   for (let y = 440, k = 0; y < 1040; y += 12.5, k++) for (let x = -1080 + (k % 2) * 11; x < 1080; x += 21) {
     const px = x + rnd() * 9, py = y + rnd() * 7;
     if (py < crowdTop(px) + 8 || rnd() < 0.05) continue;
-    list.push({ x: px, y: py, shirt: rnd() * SHIRT.length | 0, head: rnd() * HEAD.length | 0, w: 0.9 + rnd() * 0.2, ph: rnd(), keen: rnd() });
+    list.push({ x: px, y: py, shirt: rnd() * 9 | 0, head: rnd() * HEAD.length | 0, w: 0.9 + rnd() * 0.2, ph: rnd(), keen: rnd() });
   }
   return list.sort((a, b) => a.y - b.y);
 }
-export function people(scale) {
-  const make = (w, h, fn) => { const v = document.createElement('canvas'); v.width = w * scale; v.height = h * scale; const c = v.getContext('2d'); c.scale(scale, scale); fn(c); return v; };
+export function people(scale, court) {
+  const make = (w, h, fn) => { const v = document.createElement('canvas'); v.width = w * scale; v.height = h * scale; const c = v.getContext('2d'); c.scale(scale, scale); fn(c); if (court.dark) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(8,12,56,.46)'; c.fillRect(-9, -9, 99, 99); } return v; };
   return {
-    body: SHIRT.map(col => make(26, 30, c => {
+    body: court.shirts.map(col => make(26, 30, c => {
       const p = () => { c.beginPath(); c.moveTo(2, 30); c.lineTo(2, 11); c.quadraticCurveTo(3, 3, 13, 3); c.quadraticCurveTo(23, 3, 24, 11); c.lineTo(24, 30); };
       p(); c.fillStyle = col; c.fill(); c.clip();
       c.fillStyle = 'rgba(4,6,24,.42)'; c.beginPath(); c.moveTo(26, 0); c.lineTo(17, 5); c.quadraticCurveTo(21, 12, 19, 30); c.lineTo(26, 30); c.fill();
