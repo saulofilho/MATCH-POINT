@@ -2,7 +2,8 @@ import { Match, DT, LEVELS, netHeight } from './engine.js';
 import { sx, sy, shx, shy, unproject } from './project.js';
 import { paint, crowd, people, WORLD } from './garden.js';
 import { COURTS } from './courts.js';
-import { draw as figure, KIT } from './figure.js';
+import { draw as figure } from './figure.js';
+import { tidy, dress, surprise, FIRST, ROWS, STYLES } from './looks.js';
 import * as sound from './sound.js';
 import * as input from './input.js';
 
@@ -11,13 +12,19 @@ const store = { get: () => { try { return JSON.parse(localStorage.getItem('match
 const opt = { players: 1, level: 'club', court: 'garden', length: 'short', mute: false, ...store.get() };
 if (!COURTS[opt.court]) opt.court = 'garden';
 const court = () => COURTS[opt.court];
+opt.looks = [0, 1].map(i => tidy(opt.looks?.[i], i));
+let KIT = opt.looks.map(dress), who = 0;
+// The computer always wears the black shirt; a second person wears what they chose.
+const kits = () => { KIT = [dress(opt.looks[0]), dress(opt.players === 2 ? opt.looks[1] : FIRST[1])]; };
+const hands = two => [opt.looks[0].hand, two ? opt.looks[1].hand : 'right'];
+const menu = () => mode === 'title' || mode === 'looks';
 const LENGTH = { short: ['First to 3 games', 3, 1], set: ['One set', 6, 1], full: ['Best of three sets', 6, 2] };
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let scene, folk, sprites, cam = { x: 0, y: 0, w: 1600, h: 900, s: 1, follow: false };
 let mode = 'title', match = demo(), call = null, cheer = 0, marks = [], trail = [], acc = 0, then = 0, clock = 0;
 
-function demo() { return new Match({ brains: ['pro', 'pro'], games: 6, surface: court() }); }
+function demo() { return new Match({ brains: ['pro', 'pro'], games: 6, surface: court(), hands: hands(opt.players === 2) }); }
 
 function resize() {
   const W = innerWidth, H = innerHeight, a = W / H, dpr = Math.min(2, devicePixelRatio || 1);
@@ -37,20 +44,21 @@ function resize() {
 const toWorld = (px, py) => unproject(cam.x + px / innerWidth * cam.w, cam.y + py / innerHeight * cam.h);
 
 // Text painted on the grass, along the far sideline.
-function lawn(text, x, y, size, { align = 'left', alpha = 0.93, weight = 700 } = {}) {
+function lawn(text, x, y, size, { align = 'left', alpha = 0.93, weight = 700, max } = {}) {
   c.save(); c.transform(0.265, -0.134, 0.425 * 0.9, 0.185 * 0.9, sx(x, y), sy(x, y));
   c.font = `${weight} ${size * 100}px Barlow, sans-serif`; c.textAlign = align; c.textBaseline = 'alphabetic';
-  c.globalAlpha = alpha; c.fillStyle = court().text; c.fillText(text, 0, 0); c.restore();
+  c.globalAlpha = alpha; c.fillStyle = court().text; c.fillText(text, 0, 0, max); c.restore();
 }
-const names = () => opt.players === 2 ? ['White', 'Black'] : ['You', LEVELS[opt.level].name];
+const names = () => { const [a, b] = opt.looks.map(l => l.name.trim()); return opt.players === 2 ? [a || 'White', b || 'Black'] : [a || 'You', LEVELS[opt.level].name]; };
+const safe = t => t.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
 
 function score() {
-  if (mode === 'title') { lawn('MATCH POINT', -7.0, -13.6, 3.7); return; }
+  if (menu()) { lawn('MATCH POINT', -7.0, -13.6, 3.7); return; }
   const n = names();
   if (cam.follow) return;                                 // narrow screens have the bar
   for (const i of [1, 0]) {
     const x = i ? -9.2 : -7.1;
-    lawn(n[i], x, -13.6, 2);
+    lawn(n[i], x, -13.6, 2, { max: 800 });
     let y = -4.4;
     for (const h of match.history) { lawn(String(h[i]), x, y, 2, { align: 'center', alpha: 0.5 }); y += 2; }
     if (!match.nextSet || match.winner === null) if (!match.nextSet) lawn(String(match.games[i]), x, y, 2, { align: 'center' });
@@ -105,7 +113,7 @@ function render() {
   const b = match.ball;
   if (cam.follow) {
     const want = Math.max(-690, Math.min(690 - cam.w, sx(b.x, b.y) * 0.45 + sx(match.p[0].x, match.p[0].y) * 0.55 - cam.w * 0.44));
-    cam.x += ((mode === 'title' ? -700 : want) - cam.x) * 0.07;
+    cam.x += ((menu() ? -700 : want) - cam.x) * 0.07;
   }
   const k = scene.k;
   c.setTransform(1, 0, 0, 1, 0, 0);
@@ -134,7 +142,7 @@ function render() {
 
 function events() {
   for (const e of match.events.splice(0)) {
-    const pan = Math.max(-0.8, Math.min(0.8, sx(match.ball.x, match.ball.y) / 700)), loud = mode !== 'title';
+    const pan = Math.max(-0.8, Math.min(0.8, sx(match.ball.x, match.ball.y) / 700)), loud = !menu();
     if (e.type === 'hit') { trail = []; if (loud) sound.hit(e.kind, e.v, pan); }
     if (e.type === 'bounce' && loud) sound.bounce(e.v, pan);
     if ((e.type === 'net' || e.type === 'cord') && loud) { sound.net(); sound.gasp(); }
@@ -146,13 +154,13 @@ function events() {
     }
     if (e.type === 'game') { cheer = 1; if (loud) { say('Game ' + names()[e.winner]); sound.clap(0.7); } }
     if (e.type === 'set' && loud) say('Set ' + names()[e.winner]);
-    if (e.type === 'match') { cheer = 1.4; if (loud) { say(names()[e.winner] === 'You' ? 'You win' : names()[e.winner] + ' wins'); sound.clap(1); } setTimeout(finish, 2600, match); }
+    if (e.type === 'match') { cheer = 1.4; if (loud) { say(e.winner === 0 && opt.players === 1 ? 'You win' : names()[e.winner] + ' wins'); sound.clap(1); } setTimeout(finish, 2600, match); }
   }
 }
 function say(text) { call = { text, t: 2 }; $('#live').textContent = text; bar(); }
 function bar() {
   const n = names();
-  $('#bar').innerHTML = [0, 1].map(i => `<div class="${match.server === i ? 'on' : ''}"><b>${n[i]}</b>${match.history.map(h => `<i>${h[i]}</i>`).join('')}<span>${match.games[i]}</span><span>${match.pointText(i)}</span></div>`).join('') + (call ? `<em>${call.text}</em>` : '');
+  $('#bar').innerHTML = [0, 1].map(i => `<div class="${match.server === i ? 'on' : ''}"><b>${safe(n[i])}</b>${match.history.map(h => `<i>${h[i]}</i>`).join('')}<span>${match.games[i]}</span><span>${match.pointText(i)}</span></div>`).join('') + (call ? `<em>${call.text}</em>` : '');
 }
 
 function tick(now) {
@@ -166,9 +174,45 @@ function tick(now) {
     cheer *= Math.exp(-dt * 0.9);
     marks = marks.filter(m => (m.t -= dt) > 0);
     if (call && (call.t -= dt) <= 0) { call = null; bar(); }
-    if (mode === 'title' && match.winner !== null) match = demo();
+    if (menu() && match.winner !== null) match = demo();
   }
-  render(); requestAnimationFrame(tick);
+  render(); if (mode === 'looks') preview(); requestAnimationFrame(tick);
+}
+
+// The changing room.
+function looks() {
+  const l = opt.looks[who], two = opt.players === 2;
+  const line = ([label, style, colour, list]) => `<div class="pick" role="group" aria-label="${label}"><span>${label}</span><div>${
+    style ? `<div class="row">${Object.entries(STYLES[style]).map(([k, t]) => `<button data-look="${style}" data-val="${k}" aria-pressed="${l[style] === k}">${t}</button>`).join('')}</div>` : ''}${
+    colour ? `<div class="dots">${Object.entries(list).map(([k, hex]) => `<button class="dot" style="--c:${hex}" data-look="${colour}" data-val="${k}" aria-pressed="${l[colour] === k}" aria-label="${label} ${k}"></button>`).join('')}</div>` : ''}</div></div>`;
+  return `<div class="mirror"><canvas id="mirror" role="img" aria-label="Your player, from the front and from behind"></canvas>
+    <label>Name <input id="name" maxlength="9" autocomplete="off" spellcheck="false" placeholder="${two ? ['White', 'Black'][who] : 'You'}" value="${safe(l.name)}"></label></div>
+    ${two ? `<div class="row" role="group" aria-label="Who to dress">${['Near player', 'Far player'].map((t, i) => `<button data-do="who${i}" aria-pressed="${who === i}">${t}</button>`).join('')}</div>` : ''}
+    ${ROWS.map(line).join('')}
+    <div class="foot"><button class="go" data-do="done">Done</button><button data-do="random">Surprise me</button><button data-do="reset">Start again</button></div>`;
+}
+function wear(look) {
+  const turned = look.hand !== opt.looks[who].hand;
+  look.name = opt.looks[who].name; opt.looks[who] = look; kits(); store.set(opt);
+  if (turned) match = demo();
+  document.querySelectorAll('#sheet [data-look]').forEach(b => b.setAttribute('aria-pressed', String(look[b.dataset.look]) === b.dataset.val));
+}
+function preview() {
+  const v = $('#mirror'); if (!v) return;
+  const d = Math.min(2, devicePixelRatio || 1), W = v.clientWidth, H = v.clientHeight;
+  if (v.width !== Math.round(W * d) || v.height !== Math.round(H * d)) { v.width = Math.round(W * d); v.height = Math.round(H * d); }
+  const g = v.getContext('2d'), k = H / 122, left = opt.looks[who].hand === 'left' ? -1 : 1;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = court().court; g.fillRect(0, 0, v.width, v.height);
+  // Wait, forehand, wait, backhand.
+  const t = still ? 0 : clock % 4.8, turn = t % 2.4, back = t > 2.4, kit = dress(opt.looks[who]);
+  [-1, 1].forEach((fwd, i) => {
+    const arm = fwd * left, s = back ? -0.85 : 0.9, p = { i: 0, x: 0, y: 0, vx: 0, vy: 0, fwd, right: fwd, arm, stride: 0, human: true, armed: 'drive', contact: null, swing: null };
+    if (turn > 0.9 && turn < 1.5) p.contact = { t: 1.5 - turn, x: s * arm, z: 1.1 };
+    if (turn >= 1.5) p.swing = { kind: 'drive', t: clock - (turn - 1.5), s, z: 1.1, back, stretch: 0 };
+    const m = { time: clock, t: 0, phase: 'rally', server: 1 };
+    g.setTransform(k * d, 0, 0, k * d, W * d * (i ? 0.7 : 0.27), H * d * 0.88);
+    figure(g, p, m, kit, true); figure(g, p, m, kit, false);
+  });
 }
 
 // Menus.
@@ -181,10 +225,11 @@ const pages = {
     <p class="note">${court().note}</p>
     ${row('length', Object.fromEntries(Object.entries(LENGTH).map(([k, v]) => [k, v[0]])))}
     <p>${help()}</p>
-    <button data-do="mute">Sound ${opt.mute ? 'off' : 'on'}</button>`,
+    <button data-do="looks">${opt.players === 2 ? 'Change the players' : 'Change your player'}</button><button data-do="mute">Sound ${opt.mute ? 'off' : 'on'}</button>`,
+  looks: () => looks(),
   pause: () => `<h2>Paused</h2><button class="go" data-do="resume">Resume</button><p>${help()}</p>
     <button data-do="mute">Sound ${opt.mute ? 'off' : 'on'}</button><button data-do="title">Leave the match</button>`,
-  end: () => { const n = names(), s = match.stats, r = (t, k) => `<tr><th>${t}</th><td>${s[0][k]}</td><td>${s[1][k]}</td></tr>`;
+  end: () => { const n = names().map(safe), s = match.stats, r = (t, k) => `<tr><th>${t}</th><td>${s[0][k]}</td><td>${s[1][k]}</td></tr>`;
     return `<h2>${match.winner === 0 && opt.players === 1 ? 'You win' : n[match.winner] + ' wins'} ${match.history.map(h => h[match.winner] + '–' + h[1 - match.winner]).join(', ')}</h2>
     <table><tr><td></td><td>${n[0]}</td><td>${n[1]}</td></tr>${r('Points', 'points')}${r('Aces', 'aces')}${r('Double faults', 'doubles')}${r('Winners', 'winners')}${r('Errors', 'errors')}</table>
     <p>Longest rally: ${match.longest} shots.</p><button class="go" data-do="play">Play again</button><button data-do="title">Back to the garden</button>`; },
@@ -199,7 +244,7 @@ function help() {
 function show(name) { mode = name === 'end' ? 'end' : name; const s = $('#sheet'); s.className = name; s.innerHTML = pages[name] ? pages[name]() : ''; s.hidden = !pages[name]; document.body.dataset.mode = name; if (pages[name]) s.querySelector('.go').focus({ preventScroll: true }); }
 function start() {
   const L = LENGTH[opt.length], two = opt.players === 2;
-  match = new Match({ brains: ['human', two ? 'human' : opt.level], games: L[1], sets: L[2], help: !two && opt.level === 'club', surface: court() });
+  match = new Match({ brains: ['human', two ? 'human' : opt.level], games: L[1], sets: L[2], help: !two && opt.level === 'club', surface: court(), hands: hands(two) });
   call = null; marks = []; trail = []; cheer = 0; input.clear(); show('play'); bar(); $('#sheet').blur();
 }
 function finish(m) { if (m === match && mode === 'play') show('end'); }
@@ -208,21 +253,29 @@ function act(d) {
   if (d === 'play') start();
   if (d === 'resume') { input.clear(); show('play'); }
   if (d === 'title') { match = demo(); call = null; show('title'); }
+  if (d === 'looks') { who = 0; show('looks'); }
+  if (d === 'done') show('title');
+  if (d === 'random') wear(surprise(opt.looks[who]));
+  if (d === 'reset') wear({ ...FIRST[who] });
+  if (d === 'who0' || d === 'who1') { who = +d[3]; show('looks'); $(`#sheet [data-do=${d}]`).focus({ preventScroll: true }); }
   if (d === 'mute') { opt.mute = !opt.mute; sound.mute(opt.mute); store.set(opt); if (pages[mode]) show(mode); }
 }
 $('#sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; sound.wake();
   if (b.dataset.do) return act(b.dataset.do);
-  const k = b.dataset.set, v = b.dataset.val; opt[k] = k === 'players' ? +v : v; store.set(opt); if (k === 'court') { match = demo(); resize(); } show(mode);
+  if (b.dataset.look) { wear({ ...opt.looks[who], [b.dataset.look]: b.dataset.val }); return; }
+  const k = b.dataset.set, v = b.dataset.val; opt[k] = k === 'players' ? +v : v; kits(); store.set(opt); if (k === 'court') { match = demo(); resize(); } show(mode);
   $(`[data-set="${k}"][data-val="${v}"]`).focus({ preventScroll: true });
 });
+$('#sheet').addEventListener('input', e => { if (e.target.id === 'name') { opt.looks[who].name = e.target.value.slice(0, 9); store.set(opt); } });
+$('#sheet').addEventListener('keydown', e => { if (e.target.id === 'name' && e.key === 'Enter') act('done'); });
 $('#pause').addEventListener('click', pause);
 document.querySelectorAll('#pads button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); sound.wake(); input.tap(b.dataset.shot); }));
 input.listen(view, {
   toWorld, playing: () => mode === 'play', duo: () => opt.players === 2,
   onKey: e => {
     sound.wake();
-    if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'pause') act('resume'); return true; }
+    if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'pause') act('resume'); else if (mode === 'looks' && e.code === 'Escape') act('done'); return true; }
     if (e.code === 'KeyM') { act('mute'); return true; }
     return false;
   },
@@ -230,7 +283,7 @@ input.listen(view, {
 addEventListener('blur', pause); document.addEventListener('visibilitychange', () => document.hidden && pause());
 let later; addEventListener('resize', () => { clearTimeout(later); later = setTimeout(resize, 120); });
 
-sound.mute(opt.mute);
+kits(); sound.mute(opt.mute);
 await Promise.all(['700', '500'].map(w => document.fonts.load(`${w} 20px Barlow`))).catch(() => {});
 folk = crowd(); resize(); show('title'); document.body.classList.add('ready');
 for (let i = 0; i < 700; i++) { match.step(); match.events.length = 0; }

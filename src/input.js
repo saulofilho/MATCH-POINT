@@ -9,6 +9,7 @@ const DUO = { KeyF: [0, 'drive'], KeyG: [0, 'slice'], KeyH: [0, 'lob'], Comma: [
 
 export function listen(view, { toWorld, playing, duo, onKey }) {
   addEventListener('keydown', e => {
+    if (e.target.matches?.('input')) return;                // typing a name
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (!e.repeat && onKey(e)) return;
     if (!playing()) return;

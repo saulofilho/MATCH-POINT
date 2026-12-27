@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match, launch, stepBall, netHeight, COURT } from '../src/engine.js';
 import { COURTS } from '../src/courts.js';
+import { tidy, dress, surprise, FIRST } from '../src/looks.js';
 import { play, seeded } from './play.mjs';
 
 test('a launched ball clears the net and lands where it was sent', () => {
@@ -45,4 +46,16 @@ test('clay is slow and high, a lawn is fast and low', () => {
   const [clay, hard, lawn] = ['clay', 'garden', 'lawn'].map(after);
   assert.ok(clay.vy < hard.vy && hard.vy < lawn.vy);
   assert.ok(clay.vz > hard.vz && hard.vz > lawn.vz);
+});
+
+test('a left-hander plays the same tennis, and serves to the same box', () => {
+  let wins = 0;
+  for (let s = 1; s <= 8; s++) { const r = play(['champion', 'club'], s, { hands: ['left', 'right'] }); wins += r.m.winner === 0; assert.ok(r.faults / r.serves < 0.35); }
+  assert.ok(wins >= 6, `won ${wins} of 8`);
+});
+
+test('a broken saved look goes back to the first one', () => {
+  assert.deepEqual(tidy({ skin: 'constructor', hair: '<b>', name: 7 }, 0), FIRST[0]);
+  assert.equal(tidy({ hat: 'visor', name: 'ABCDEFGHIJKL' }, 1).name, 'ABCDEFGHI');
+  for (let i = 0; i < 50; i++) assert.ok(!JSON.stringify(dress(surprise(FIRST[1]))).includes('undefined'));
 });

@@ -37,6 +37,15 @@ strays more. The net is lower in the middle.
 
 The computer players read the bounce of each court too.
 
+## Your player
+
+![Seven players in different clothes, from behind and from the front](media/looks.jpg)
+
+Choose a name, skin, hair, hat, shirt, shorts or skirt, the colour of each, the stripes,
+the racket, and the hand that holds it. **Surprise me** picks for you. The name is painted
+on the grass with the score. With two players, each one has their own look. A left-hander
+has the forehand on the other side, and everything else is the same.
+
 ## Keys
 
 | Key | What it does |
@@ -81,6 +90,7 @@ Then open http://localhost:9623.
 | `src/project.js` | The camera and the sun |
 | `src/courts.js` | The five courts: colours and bounce |
 | `src/garden.js` | Grass, court, bushes, flowers, sea, palms, crowd |
+| `src/looks.js` | What a player can wear |
 | `src/figure.js` | The players: a small skeleton, drawn once for the body and once for its shadow |
 | `src/sound.js` | All the sound, made with Web Audio |
 | `src/input.js` | Keyboard, mouse, touch, gamepad |

@@ -6,11 +6,6 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const ease = t => t * t * (3 - 2 * t);
 const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-export const KIT = [
-  { shirt: ['#f1eeec', '#b9b8c8'], shorts: ['#f4f1ef', '#b4b4c6'], skin: ['#c98a62', '#8a5238'], hair: '#2a1a12', cap: '#f6f3f0', racket: '#c2182c' },
-  { shirt: ['#17171d', '#08080c'], shorts: ['#f1eeec', '#b4b4c6'], skin: ['#bd7a55', '#7c4630'], hair: '#0a090b', cap: null, racket: '#c2182c' },
-];
-
 // Keyframes: hand [right, forward, up] and where the racket points.
 const POSE = {
   ready: [[0.26, 0.44, 1.02], [-0.25, 0.55, 0.75]],
@@ -32,7 +27,7 @@ function joint(a, b, l1, l2, pole) {           // two bones from a to b, bent to
 // Local pose in metres (right, forward, up).
 export function pose(p, m) {
   const speed = Math.hypot(p.vx, p.vy), run = clamp(speed / 5, 0, 1);
-  const vr = p.vx * p.right / (speed || 1), vf = p.vy * p.fwd / (speed || 1);
+  const vr = p.vx * p.arm / (speed || 1), vf = p.vy * p.fwd / (speed || 1);
   const sinceHit = p.swing ? m.time - p.swing.t : 9;
   let lunge = 0, side = 1, hand = POSE.ready[0], dir = POSE.ready[1], left = null, toss = 0, twist = 0;
 
@@ -53,7 +48,7 @@ export function pose(p, m) {
     const k = ease(clamp(m.t / 0.45, 0, 1));
     hand = lerp(POSE.ready[0], POSE.serve[0][0], k); dir = lerp(POSE.ready[1], POSE.serve[0][1], k); toss = 1; lunge = 0.2;
   } else if (p.contact && (p.armed || !p.human) && p.contact.t < 0.62) {
-    const c = p.contact, s = (c.x - p.x) * p.right, set = c.z > 1.85 ? 'serve' : s < -0.1 ? 'back' : 'fore';
+    const c = p.contact, s = (c.x - p.x) * p.arm, set = c.z > 1.85 ? 'serve' : s < -0.1 ? 'back' : 'fore';
     const k = ease(clamp((0.62 - c.t) / 0.26, 0, 1));
     const [h2, d2] = key(set, clamp(-c.t / 0.13, -1, 0), c.z);
     hand = lerp(POSE.ready[0], h2, k); dir = lerp(POSE.ready[1], d2, k);
@@ -85,7 +80,7 @@ export function pose(p, m) {
 
 export function draw(c, p, m, kit, shadow) {
   const q = pose(p, m);
-  const W = ([r, f, u]) => [p.x + r * K * p.right, p.y + f * K * p.fwd, u * K];
+  const W = ([r, f, u]) => [p.x + r * K * p.arm, p.y + f * K * p.fwd, u * K];
   const P = shadow ? v => { const w = W(v); return [shx(...w), shy(...w)]; } : v => { const w = W(v); return [sx(w[0], w[1]), sy(...w)]; };
   const near = v => { const w = W(v); return 18.5 * w[0] - 13.4 * w[1]; };
   const parts = [];
@@ -102,11 +97,25 @@ export function draw(c, p, m, kit, shadow) {
     limb(h, k, 8, kit.skin);
     limb(k, f, 6.2, kit.skin);
     limb(lerp(k, f, 0.5), f, 6.6, ['#f3f0ee', '#a9a9bd']);
-    if (!shadow) for (const t of [0.56, 0.7]) { const a = P(lerp(k, f, t)), b = P(lerp(k, f, t + 0.045)); c.lineCap = 'butt'; stroke([a, b], 6.7, '#c8141f'); c.lineCap = 'round'; }
+    if (!shadow) for (const t of [0.56, 0.7]) { const a = P(lerp(k, f, t)), b = P(lerp(k, f, t + 0.045)); c.lineCap = 'butt'; stroke([a, b], 6.7, kit.trim); c.lineCap = 'round'; }
     const toe = [f[0], f[1] + 0.17, Math.max(0.04, f[2] - 0.05)], heel = [f[0], f[1] - 0.05, f[2] - 0.02];
     limb(heel, toe, 6.4, ['#faf8f6', '#a6a6b8']);
-    limb(h, lerp(h, k, 0.62), 11, kit.shorts);
+    if (!kit.skirt) limb(h, lerp(h, k, 0.62), 11, kit.shorts);
   });
+  if (kit.skirt) {
+    // From the waist to half of each thigh, always over the legs.
+    const hem = q.legs.map(([h, k]) => lerp(h, k, 0.5)), wide = (v, d) => [v[0] + d, v[1], v[2]];
+    const top = Math.max(...q.legs.map(([, k]) => near(k)), near(q.hip)) + 0.01;
+    parts.push([top, () => {
+      const v = [wide(q.hip, -0.12), wide(q.hip, 0.12), wide(hem[1], 0.12), wide(hem[0], -0.12)].map(P);
+      const fold = (d, w, col) => { c.fillStyle = c.strokeStyle = col; c.lineWidth = w; c.beginPath(); v.forEach(a => c.lineTo(a[0] - d, a[1] - d * 0.4)); c.closePath(); c.fill(); c.stroke(); };
+      fold(0, 7, shadow ? '#04050b' : kit.shorts[1]); if (shadow) return;
+      fold(1.6, 4, kit.shorts[0]);
+      c.strokeStyle = kit.shorts[1]; c.lineWidth = 0.8; c.beginPath();
+      for (const t of [0.3, 0.55, 0.8]) { const a = lerp(v[0], v[1], t), b = lerp(v[3], v[2], t); c.moveTo(a[0], a[1] + 3); c.lineTo(b[0], b[1] + 2); }
+      c.stroke();
+    }]);
+  }
   add([q.hip[0], q.hip[1] + 0.02, 0], () => {
     limb([q.hip[0] - 0.06, q.hip[1], q.hip[2]], [q.hip[0] + 0.06, q.hip[1], q.hip[2]], 13, kit.shorts);
     const poly = [q.shL, q.shR, [q.hip[0] + 0.11, q.hip[1], q.hip[2] + 0.06], [q.hip[0] - 0.11, q.hip[1], q.hip[2] + 0.06]].map(P);
@@ -114,28 +123,19 @@ export function draw(c, p, m, kit, shadow) {
     const path = (d) => { c.beginPath(); poly.forEach(v => c.lineTo(v[0] - d, v[1] - d * 0.4)); c.closePath(); };
     path(0); c.fill(); c.stroke();
     if (!shadow) { c.fillStyle = c.strokeStyle = kit.shirt[0]; c.lineWidth = 4.6; path(2); c.fill(); c.stroke(); }
+    if (!shadow && kit.top === 'stripe') { c.lineCap = 'butt'; for (const t of [0.24, 0.46, 0.68]) stroke([lerp(poly[0], poly[3], t), lerp(poly[1], poly[2], t)].sort((a, b) => a[0] - b[0]).map((v, i) => [v[0] + (i ? 1.8 : -3.6), v[1]]), 3, kit.trim); c.lineCap = 'round'; }
   });
   const arm = (s, e, h, racket) => add(lerp(e, h, 0.6), () => {
     if (racket) drawRacket(c, P, h, q.u, shadow ? '#04050b' : kit.racket, shadow);
-    limb(s, e, 5.2, kit.skin); limb(e, h, 4.6, kit.skin); limb(s, lerp(s, e, 0.6), 7.4, kit.shirt);
+    limb(s, e, 5.2, kit.skin); limb(e, h, 4.6, kit.skin); if (kit.top === 'long') { limb(s, e, 6.8, kit.shirt); limb(e, lerp(e, h, 0.82), 6, kit.shirt); }
+    else if (kit.top === 'tank') limb(s, lerp(s, e, 0.08), 6.4, kit.shirt);
+    else limb(s, lerp(s, e, 0.6), 7.4, kit.shirt);
   });
   arm(q.shL, q.elL, q.haL, false); arm(q.shR, q.elR, q.haR, true);
   add([q.head[0], q.head[1] + 0.05, 0], () => {
     limb(q.neck, q.head, 5, kit.skin);
     const [x, y] = P(q.head), f = P([q.head[0], q.head[1] + 0.12, q.head[2]]), fx = f[0] - x, fy = f[1] - y;
-    if (shadow) { c.fillStyle = '#04050b'; c.beginPath(); c.arc(x, y, 6.6, 0, 7); c.fill(); return; }
-    c.fillStyle = kit.skin[1]; c.beginPath(); c.arc(x, y, 6.6, 0, 7); c.fill();
-    c.fillStyle = kit.skin[0]; c.beginPath(); c.arc(x - 1 + fx * 0.12, y - 0.4 + fy * 0.12, 5.6, 0, 7); c.fill();
-    c.fillStyle = kit.hair;
-    if (kit.cap) {
-      c.beginPath(); c.ellipse(x - fx * 0.32, y + 1.2 - fy * 0.2, 5, 5.2, 0, 0, 7); c.fill();
-      c.fillStyle = '#b9b8c8'; c.beginPath(); c.arc(x, y - 2, 7, 3.3, 6.2); c.fill();
-      c.fillStyle = kit.cap; c.beginPath(); c.arc(x - 0.9, y - 2.4, 6.3, 3.2, 6.25); c.fill();
-      c.beginPath(); c.ellipse(x + fx * 0.95, y - 2.2 + fy * 0.7, 5, 1.9, Math.atan2(fy, fx) * 0.5, 0, 7); c.fill();
-    } else {
-      c.beginPath(); c.arc(x, y - 1.2, 7, 2.9, 6.5); c.fill();
-      c.beginPath(); c.ellipse(x - fx * 0.45, y + 1.8 - fy * 0.3, 5.4, 7.2, 0, 0, 7); c.fill();
-    }
+    head(c, kit, x, y, fx, fy, shadow);
   });
   if (!shadow) parts.sort((a, b) => a[0] - b[0]);
   for (const [, f] of parts) f();
@@ -156,4 +156,32 @@ function drawRacket(c, P, h, u, col, shadow) {
   } else { c.fillStyle = 'rgba(4,5,11,.6)'; c.beginPath(); ring.forEach(p => c.lineTo(...p)); c.fill(); }
   c.strokeStyle = col; c.lineWidth = 2.1; c.beginPath(); ring.forEach(p => c.lineTo(...p)); c.closePath(); c.stroke();
   c.lineWidth = 2.6; c.beginPath(); c.moveTo(...P(at(-0.05))); c.lineTo(...P(at(0.29))); c.stroke();
+}
+
+// The head: hair behind, face, hair on top, hat. (fx, fy) is where the player looks.
+function head(c, kit, x, y, fx, fy, shadow) {
+  const away = fy < 0, dot = (px, py, r, col) => { c.fillStyle = shadow ? '#04050b' : col; c.beginPath(); c.arc(px, py, r, 0, 7); c.fill(); };
+  const oval = (px, py, a, b, col, turn = 0) => { c.fillStyle = shadow ? '#04050b' : col; c.beginPath(); c.ellipse(px, py, a, b, turn, 0, 7); c.fill(); };
+  const back = () => {
+    if (kit.cut === 'short') oval(x - fx * 0.32, y + 1.2 - fy * 0.2, 5.2, 5.4, kit.hair);
+    if (kit.cut === 'long') oval(x - fx * 0.45, y + 2.4 - fy * 0.3, 5.8, 8, kit.hair);
+    if (kit.cut === 'tail') { oval(x - fx * 0.32, y + 1 - fy * 0.2, 5.2, 5.2, kit.hair); oval(x - fx * 1.25, y + 3.5 - fy * 0.7, 2.7, 6.6, kit.hair, fx * 0.07); dot(x - fx * 0.95, y - 1.4 - fy * 0.5, 1.5, kit.trim); }
+    if (kit.cut === 'curly') dot(x - fx * 0.35, y - 0.4 - fy * 0.25, 5.4, kit.hair);
+    if (kit.cut === 'curly') for (let i = 0; i < 9; i++) { const a = i * 0.7 + 2.9; dot(x - fx * 0.35 + Math.cos(a) * 5.6, y - 0.8 - fy * 0.25 + Math.sin(a) * 5.8, 3.6, i % 3 ? kit.hair : kit.hairDark); }
+  };
+  if (!away) back();
+  dot(x, y, 6.6, kit.skin[1]);
+  if (!shadow) dot(x - 1 + fx * 0.12, y - 0.4 + fy * 0.12, 5.6, kit.skin[0]);
+  if (away) back();
+  const dome = (r, lift, col, a = 2.9, b = 6.5) => { c.fillStyle = shadow ? '#04050b' : col; c.beginPath(); c.arc(x, y - lift, r, a, b); c.fill(); };
+  if (kit.cut === 'shaved') { if (!shadow) { c.globalAlpha = 0.55; dome(6.7, 0.6, kit.hair, 3.1, 6.3); if (away) dot(x - fx * 0.3, y + 0.6, 4.6, kit.hair); c.globalAlpha = 1; } }
+  else if (kit.cut === 'curly') { if (kit.hat !== 'cap' && kit.hat !== 'bucket') for (let i = 0; i < 6; i++) { const a = 3.2 + i * 0.6; dot(x + Math.cos(a) * 5, y - 2.4 + Math.sin(a) * 4.8, 3.5, i % 2 ? kit.hair : kit.hairDark); } dome(6.4, 2.2, kit.hair, 3, 6.4); }
+  else dome(7, 1.2, kit.hair);
+  if (kit.hat === 'none') return;
+  const [lt, dk] = kit.hatPaint, brim = () => oval(x + fx * 0.95, y - 2.2 + fy * 0.7, 5, 1.9, lt, Math.atan2(fy, fx || 0.01) * 0.5 * (away ? 1 : 0));
+  const band = (w, col, py) => { c.strokeStyle = shadow ? '#04050b' : col; c.lineWidth = w; c.lineCap = 'butt'; c.beginPath(); c.ellipse(x, py, 6.7, 2, 0, away ? 0.1 : 0.05, 3.1); c.stroke(); c.lineCap = 'round'; };
+  if (kit.hat === 'cap') { dome(7.2, 2, dk, 3.2, 6.25); dome(6.6, 2.4, lt, 3.2, 6.25); brim(); }
+  if (kit.hat === 'visor') { band(2.8, lt, y - 3.4); brim(); }
+  if (kit.hat === 'band') band(2.4, lt, y - 4);
+  if (kit.hat === 'bucket') { oval(x, y - 2, 9.4, 3.6, dk); oval(x - 0.6, y - 2.6, 8.8, 3, lt); dome(6.4, 3.4, dk, 3.1, 6.3); dome(5.8, 3.8, lt, 3.1, 6.3); }
 }

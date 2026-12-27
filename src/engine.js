@@ -58,7 +58,7 @@ export function launch(from, tx, ty, speed, g, clear) {
 
 class Player {
   constructor(i, brain) {
-    this.i = i; this.fwd = i === 0 ? 1 : -1; this.right = this.fwd;
+    this.i = i; this.fwd = i === 0 ? 1 : -1; this.right = this.fwd; this.arm = this.fwd;   // arm: the side of the racket
     this.brain = brain; this.human = brain === 'human';
     this.k = this.human ? HUMAN : LEVELS[brain];
     this.x = 0; this.y = -this.fwd * 12.3; this.vx = this.vy = 0;
@@ -71,9 +71,10 @@ class Player {
 }
 
 export class Match {
-  constructor({ brains = ['human', 'pro'], games = 3, sets = 1, rng = Math.random, first = 0, help = false, surface = null } = {}) {
+  constructor({ brains = ['human', 'pro'], games = 3, sets = 1, rng = Math.random, first = 0, help = false, surface = null, hands = [] } = {}) {
     this.surface = surface; this.rng = rng; this.gamesTo = games; this.setsTo = sets;
     this.p = brains.map((b, i) => new Player(i, b));
+    this.p.forEach((p, i) => { if (hands[i] === 'left') p.arm = -p.fwd; });
     if (help) this.p.forEach(p => p.helper = p.human);
     this.points = [0, 0]; this.games = [0, 0]; this.sets = [0, 0]; this.history = [];
     this.server = first; this.tie = false; this.tieFirst = 0;
@@ -138,7 +139,7 @@ export class Match {
     const dt = DT; this.time += dt; this.t += dt;
     const s = this.p[this.server], b = this.ball;
     if (this.phase === 'ready') {
-      b.x = s.x + s.right * 0.35; b.y = s.y + s.fwd * 0.4; b.z = 1.05;
+      b.x = s.x + s.arm * 0.35; b.y = s.y + s.fwd * 0.4; b.z = 1.05;
       const set = this.p.every(p => Math.hypot(p.goal[0] - p.x, p.goal[1] - p.y) < 0.15);
       const go = s.human ? s.input.press : set && this.t > 1.3;
       if (go && set) {
@@ -212,7 +213,7 @@ export class Match {
 
   strike(p) {
     const b = this.ball, o = this.p[1 - p.i], k = p.k, volley = b.bounces === 0;
-    const s = (b.x - p.x) * p.right, run = clamp(Math.hypot(p.vx, p.vy) / 6.5, 0, 1);
+    const s = (b.x - p.x) * p.arm, run = clamp(Math.hypot(p.vx, p.vy) / 6.5, 0, 1);
     const stretch = clamp((Math.abs(s) - 1.05) / 0.8, 0, 1), incoming = Math.hypot(b.vx, b.vy);
     let kind = p.armed, ax, ay, c = clamp(p.armT / 0.75, 0, 1);
     if (p.human) { ax = p.input.mx; ay = p.input.my * p.fwd; }
@@ -270,9 +271,9 @@ export class Match {
       if (n % 4 || b.y * p.fwd > -1.3) continue;
       if (b.bounces === 0 && !vol) continue;
       if (b.z < 0.25 || b.z > 2.4) continue;
-      let s = (b.x - p.x) * p.right;
+      let s = (b.x - p.x) * p.arm;
       s = s > -0.3 ? 0.9 : -0.85;
-      const x = b.x - s * p.right, y = b.y - p.fwd * 0.45;
+      const x = b.x - s * p.arm, y = b.y - p.fwd * 0.45;
       if (Math.abs(y) > 17.2) continue;
       const need = Math.hypot(x - p.x, y - p.y) / p.k.speed + 0.12;
       const v = Math.abs(b.z - 1.05) * 0.9 + Math.max(0, need - t) * 6 + t * 0.35;
@@ -303,13 +304,13 @@ export class Match {
         if (p.armed) p.armT += dt;
         if (!p.spot || (this.t * 120 | 0) % 14 === 0) p.spot = this.plan(p);
       }
-      const c = p.contact, s = c ? (c.x - p.x) * p.right : 9;
+      const c = p.contact, s = c ? (c.x - p.x) * p.arm : 9;
       const planted = p.armed && c && c.t < 0.42 && Math.abs(s) < 2.1;
       const stick = Math.hypot(p.input.mx, p.input.my);
       if (p.human) {
         if (planted) {
           const want = s > -0.1 ? 0.9 : -0.85;
-          tx = clamp((s - want) * p.right * 9, -3.4, 3.4);
+          tx = clamp((s - want) * p.arm * 9, -3.4, 3.4);
         } else if (stick > 0.1) { const n = Math.max(1, stick); tx = p.input.mx / n * k.speed; ty = p.input.my / n * k.speed; }
         else if (p.helper && incoming && p.spot) { if (this.t - this.hitT > 0.4) toward(p.spot.x, p.spot.y, 2.3); }
         else if (p.helper && !incoming) toward(0, -p.fwd * 12.2, 3);

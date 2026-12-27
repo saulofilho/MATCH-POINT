@@ -9,7 +9,7 @@ html, body { height: 100%; overflow: hidden; background: var(--ground, #1c2911);
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--ball); outline-offset: 3px; }
-#sheet { position: fixed; right: clamp(16px, 4vw, 64px); bottom: clamp(16px, 4vh, 44px); width: min(430px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; background: var(--court); padding: 26px 28px 24px; box-shadow: -20px 6px 0 var(--ink); }
+#sheet { position: fixed; right: clamp(16px, 4vw, 64px); bottom: clamp(16px, 4vh, 44px); width: min(430px, calc(100vw - 32px)); max-height: calc(100dvh - clamp(16px, 4vh, 44px) - 12px); overflow: auto; background: var(--court); padding: 26px 28px 24px; box-shadow: -20px 6px 0 var(--ink); }
 #sheet[hidden] { display: none; }
 #sheet h2 { font-size: 34px; line-height: 1.1; margin-bottom: 14px; }
 #sheet .go { display: block; width: 100%; text-align: left; font-weight: 700; font-size: 40px; line-height: 1; padding: 0 0 14px; border-bottom: 4px solid var(--line); margin-bottom: 14px; }
@@ -38,3 +38,18 @@ th { text-align: left; font-weight: 500; } td { text-align: right; width: 25%; f
   #pads button:last-child { width: 88px; height: 88px; }
 }
 @media (max-height: 620px) { #sheet { padding: 16px 20px; } #sheet .go { font-size: 30px; padding-bottom: 8px; margin-bottom: 8px; } #sheet p { margin: 8px 0 4px; font-size: 14px; line-height: 1.35; } }
+#sheet.looks { width: min(560px, calc(100vw - 32px)); padding: 18px 22px; }
+.mirror { display: flex; gap: 20px; align-items: end; margin-bottom: 10px; }
+#mirror { flex: 1; min-width: 0; height: 150px; }
+.mirror label { width: 150px; }
+#name { display: block; width: 100%; font: 700 24px/1.2 Barlow, sans-serif; color: #fff; background: none; border: 0; border-bottom: 3px solid var(--line); border-radius: 0; padding: 2px 0; }
+#name:focus { outline: 0; border-color: var(--ball); }
+#name::placeholder { color: color-mix(in srgb, #fff 55%, var(--court)); }
+.pick { display: grid; grid-template-columns: 64px 1fr; padding: 5px 0; align-items: start; }
+.pick > span { line-height: 34px; }
+.dots { display: flex; flex-wrap: wrap; gap: 6px; padding: 3px 0; }
+#sheet button.dot { width: 28px; height: 28px; min-height: 0; margin: 0; background: var(--c); border: 2px solid color-mix(in srgb, #fff 35%, var(--court)); }
+#sheet button.dot[aria-pressed=true] { border-color: #fff; box-shadow: 0 0 0 3px var(--ball); }
+.foot { position: sticky; bottom: -18px; margin: 8px -22px -18px; padding: 12px 22px 14px; background: var(--court); display: flex; align-items: center; flex-wrap: wrap; }
+#sheet .foot .go { width: auto; font-size: 28px; padding: 0 0 4px; margin: 0 28px 0 0; }
+@media (max-height: 620px) { #mirror { height: 104px; } }
