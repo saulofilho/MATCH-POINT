@@ -72,6 +72,10 @@ Two players on one keyboard:
 | Run | W A S D | Arrows |
 | Drive, slice, lob | F G H | `,` `.` `/` |
 
+## Install it
+
+MATCH POINT is an app: install it from the browser menu ("Install", or "Add to Home Screen" on a phone) and it opens in its own window, also without internet. `sw.js` lists the files it keeps; it is generated, and needs a rebuild when a file is added, renamed or removed.
+
 ## Run it locally
 
 No build and no dependencies, only a static server:
